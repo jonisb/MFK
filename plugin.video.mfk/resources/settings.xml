@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<settings>
+  <category label="Server">
+    <setting id="server_url" type="text" label="Server URL" default="http://127.0.0.1:8700">
+      <level>0</level>
+    </setting>
+    <setting id="timeout" type="number" label="Request timeout (seconds)" default="20">
+      <level>2</level>
+    </setting>
+  </category>
+
+  <category label="Playback">
+    <setting id="default_route" type="enum" label="Default play route" values="Ask every time|1. plugin.video.youtube|2. Server stream|3. HLS (InputStream Adaptive)|Local download" default="0">
+      <level>1</level>
+    </setting>
+    <setting id="route_fallback" type="bool" label="If a route fails, try the next one" default="true">
+      <level>1</level>
+    </setting>
+    <setting id="inputstream_hls" type="enum" label="InputStream used for HLS route" values="inputstream.adaptive|none" default="0">
+      <level>2</level>
+    </setting>
+    <setting id="prefer_local" type="bool" label="Play the downloaded copy when one exists" default="true">
+      <level>1</level>
+    </setting>
+    <setting id="yt_plugin_id" type="text" label="YouTube plugin add-on id" default="plugin.video.youtube">
+      <level>2</level>
+    </setting>
+    <setting id="play_count" type="number" label="Videos per page (0 = all)" default="0">
+      <level>2</level>
+    </setting>
+  </category>
+
+  <category label="Display">
+    <setting id="short_stats" type="bool" label="Use glyphs instead of words for plot stats" default="true">
+      <level>1</level>
+    </setting>
+  </category>
+</settings>
