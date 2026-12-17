@@ -206,13 +206,20 @@ def info_tag(v, title=None):
         info["studio"] = [s(v["channel_title"])]
         info["artist"] = [s(v["channel_title"])]
         info["album"] = s(v["channel_title"])
-    if v.get("upload_date"):
-        info["date"] = s(v["upload_date"])
-        info["year"] = s(str(v["upload_date"])[:4])
-        info["premiered"] = s(v["upload_date"])
-    elif v.get("published_at"):
-        info["date"] = s(str(v["published_at"])[:10])
-        info["year"] = s(str(v["published_at"])[:4])
+    for key in ("upload_date", "published_at"):
+        try:
+            published = date.fromisoformat(str(v.get(key) or "")[:10])
+        except ValueError:
+            continue
+        # Kodi's ListItem.setDateTimeRaw parses a 10-character date as
+        # DD-MM-YYYY (year=substr(size-4), month=substr(3,4), day=substr(0,2)),
+        # so an ISO "2026-11-23" here becomes day 20, month 6, year 1. Emit the
+        # same format main._listing_info uses; ISO stays on `premiered`.
+        if key == "upload_date":
+            info["date"] = published.strftime("%d-%m-%Y")
+        info["year"] = s(str(published.year))
+        info["premiered"] = published.isoformat()
+        break
     if v.get("categories"):
         info["genre"] = [s(g) for g in v["categories"]]
     if v.get("tags"):
