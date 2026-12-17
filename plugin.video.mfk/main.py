@@ -123,6 +123,7 @@ def show_videos(mix_id=None):
         if v.get("webpage_url"):
             li.setProperty("url", v["webpage_url"])
         li.setInfo("video", _listing_info(v))
+        playback.apply_video_stream(li, v)
         if v.get("video_id"):
             # setInfo() rejects dicts; unique IDs go through their own call.
             try:

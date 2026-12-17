@@ -244,12 +244,74 @@ def video_art(video, thumb=None):
     return art
 
 
+_MAX_STREAM_DIMENSION = 2147483647  # CVideoInfoTag stream dimensions are C int
+
+
+def _stream_dimension(value):
+    """Return a positive dimension accepted by Kodi, or 0 when unavailable."""
+    if isinstance(value, bool) or value is None:
+        return 0
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, float):
+        if not value.is_integer():
+            return 0
+        number = int(value)
+    elif isinstance(value, str):
+        text = value.strip()
+        if not (text.isascii() and text.isdigit()):
+            return 0
+        number = int(text)
+    else:
+        return 0
+    return number if 0 < number <= _MAX_STREAM_DIMENSION else 0
+
+
+def _stream_codec(value):
+    """Return a usable codec name, or '' when the payload has none."""
+    if not isinstance(value, str):
+        return ""
+    codec = value.strip()
+    return "" if codec.casefold() in ("", "none", "null") else codec
+
+
+def video_stream_detail(video):
+    """Build a VideoStreamDetail from width/height/vcodec, or None.
+
+    Only known values are passed; absent fields keep the API's zero/empty
+    defaults. With none of the three known, no stream is added (otherwise the
+    info dialog would show an empty placeholder stream). `fps` is not passed:
+    Kodi 21 and 22 InfoTagVideo/VideoStreamDetail have no fps field.
+    """
+    fields = {}
+    width = _stream_dimension(video.get("width"))
+    height = _stream_dimension(video.get("height"))
+    codec = _stream_codec(video.get("vcodec"))
+    if width:
+        fields["width"] = width
+    if height:
+        fields["height"] = height
+    if codec:
+        fields["codec"] = codec
+    if not fields:
+        return None
+    return xbmc.VideoStreamDetail(**fields)
+
+
+def apply_video_stream(li, video):
+    """Attach payload resolution/codec to the ListItem's live InfoTagVideo."""
+    stream = video_stream_detail(video)
+    if stream is not None:
+        li.getVideoInfoTag().addVideoStream(stream)
+
+
 def apply_metadata(li, video, thumb=None, title=None):
     """Populate art, InfoTagVideo, uniqueid, and webpage url on a ListItem."""
     li.setArt(video_art(video, thumb))
     if video.get("webpage_url"):
         li.setProperty("url", str(video["webpage_url"]))
     li.setInfo("video", info_tag(video, title=title))
+    apply_video_stream(li, video)
     vid = video.get("video_id")
     if vid:
         try:
@@ -298,6 +360,7 @@ def playable_listitem(base, video, route, thumb=None, title=None):
         li = xbmcgui.ListItem(label=label, path=plugin_url(vid), offscreen=True)
         li.setArt({key: value for key, value in video_art(video, thumb).items()
                    if key in ("thumb", "icon")})
+        apply_video_stream(li, video)
         li.setProperty("IsPlayable", "true")
         return li
 
