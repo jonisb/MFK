@@ -122,14 +122,8 @@ def show_videos(mix_id=None):
         li.setProperty("IsPlayable", "false" if folder else "true")
         if v.get("webpage_url"):
             li.setProperty("url", v["webpage_url"])
-        li.setInfo("video", _listing_info(v))
+        playback.apply_video_info(li, _listing_info(v), unique_id=vid)
         playback.apply_video_stream(li, v)
-        if v.get("video_id"):
-            # setInfo() rejects dicts; unique IDs go through their own call.
-            try:
-                li.setUniqueIDs({"youtube": v["video_id"]}, "youtube")
-            except (AttributeError, TypeError):
-                pass
         li.setContentLookup(False)
 
         url = BASE_URL + "?" + urllib.parse.urlencode(

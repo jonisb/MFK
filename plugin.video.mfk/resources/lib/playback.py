@@ -175,13 +175,12 @@ def _plot(video, description):
 
 
 def info_tag(v, title=None):
-    """Map the server's metadata onto Kodi's InfoTagVideo fields.
+    """Map the server's metadata onto the info dict applied by apply_video_info().
 
-    Kodi's `ListItem.setInfo()` only accepts str values, or a list of str for
-    list-typed tags. Ints/dicts raise
-    'Failed to convert to input type to either a std::string or a
-    std::vector<InfoLabelStringOrTuple>' at the C++ boundary — so every value is
-    stringified here. (`uniqueid` needs setUniqueIDs, handled by the caller.)
+    Every value is stringified (or a list of str for list-typed fields) so the
+    dict stays a plain data description of the info screen; the conversions to
+    the real types InfoTagVideo wants (int year/duration, list[str]) happen once
+    in apply_video_info(). (`uniqueid` is not an info key; pass it separately.)
     """
     def s(val):
         return "" if val is None else str(val)
@@ -298,6 +297,104 @@ def video_stream_detail(video):
     return xbmc.VideoStreamDetail(**fields)
 
 
+# InfoTagVideo setters (Kodi Omega xbmc/interfaces/legacy/InfoTagVideo.h).
+# ListItem.setInfo('video', ...) and ListItem.setUniqueIDs() are deprecated in
+# Kodi 21; its replacements take real types instead of strings.
+_TEXT_INFO_SETTERS = (
+    ("title", "setTitle"),
+    ("plot", "setPlot"),
+    ("plotoutline", "setPlotOutline"),
+    ("premiered", "setPremiered"),
+    ("dateadded", "setDateAdded"),
+    ("album", "setAlbum"),
+    ("code", "setProductionCode"),
+    ("mediatype", "setMediaType"),
+)
+_LIST_INFO_SETTERS = (
+    ("genre", "setGenres"),
+    ("tag", "setTags"),
+    ("director", "setDirectors"),
+    ("studio", "setStudios"),
+    ("artist", "setArtists"),
+)
+
+
+def _info_text(value):
+    """Return value when it is a non-empty str usable by a text setter."""
+    return value if isinstance(value, str) and value else ""
+
+
+def _info_list(value):
+    """Return a list of non-empty strings for the list-typed setters."""
+    if isinstance(value, str):
+        return [value] if value else []
+    if not isinstance(value, (list, tuple)):
+        return []
+    return [item for item in value if isinstance(item, str) and item]
+
+
+def _info_int(value):
+    """Return value as a positive int (year, duration), or None when unknown.
+
+    setInfo() parsed these keys with strtol() inside Kodi; InfoTagVideo wants a
+    real int. Zero and negatives mean "unknown" and are left out so the setter
+    is not called at all.
+    """
+    if isinstance(value, bool) or value is None:
+        return None
+    if isinstance(value, int):
+        number = value
+    elif isinstance(value, float):
+        if not value.is_integer():
+            return None
+        number = int(value)
+    elif isinstance(value, str):
+        text = value.strip()
+        if not (text.isascii() and text.isdigit()):
+            return None
+        number = int(text)
+    else:
+        return None
+    return number if number > 0 else None
+
+
+def apply_video_info(li, info, unique_id=None, unique_id_type="youtube"):
+    """Write an `info_tag()`-style dict onto the ListItem's live InfoTagVideo.
+
+    This is the single place that knows how each info key maps to Kodi 21:
+    text keys go through setTitle/setPlot/... (str), genre/tag/director/studio/
+    artist through setGenres/setTags/setDirectors/setStudios/setArtists
+    (list[str]), duration and year through setDuration/setYear (int).
+
+    'date' is not an InfoTagVideo field: setInfo() routed it to the ListItem's
+    own date/time (ListItem.cpp setDateTimeRaw, which parses DD-MM-YYYY), and
+    only ListItem.setDateTime() still writes that value, so it is applied
+    there. Missing or empty values are skipped instead of writing "" or 0.
+    """
+    tag = li.getVideoInfoTag()
+    for key, setter in _TEXT_INFO_SETTERS:
+        value = _info_text(info.get(key))
+        if value:
+            getattr(tag, setter)(value)
+    for key, setter in _LIST_INFO_SETTERS:
+        values = _info_list(info.get(key))
+        if values:
+            getattr(tag, setter)(values)
+    for key, setter in (("duration", "setDuration"), ("year", "setYear")):
+        number = _info_int(info.get(key))
+        if number is not None:
+            getattr(tag, setter)(number)
+    date_time = _info_text(info.get("date"))
+    if date_time:
+        li.setDateTime(date_time)
+    if unique_id:
+        try:
+            tag.setUniqueIDs({unique_id_type: str(unique_id)}, unique_id_type)
+        except (AttributeError, TypeError):
+            pass
+    return li
+
+
 def apply_video_stream(li, video):
     """Attach payload resolution/codec to the ListItem's live InfoTagVideo."""
     stream = video_stream_detail(video)
@@ -310,14 +407,8 @@ def apply_metadata(li, video, thumb=None, title=None):
     li.setArt(video_art(video, thumb))
     if video.get("webpage_url"):
         li.setProperty("url", str(video["webpage_url"]))
-    li.setInfo("video", info_tag(video, title=title))
+    apply_video_info(li, info_tag(video, title=title), unique_id=video.get("video_id"))
     apply_video_stream(li, video)
-    vid = video.get("video_id")
-    if vid:
-        try:
-            li.setUniqueIDs({"youtube": str(vid)}, "youtube")
-        except (AttributeError, TypeError):
-            pass
     return li
 
 
