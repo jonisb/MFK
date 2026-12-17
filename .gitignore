@@ -185,3 +185,4 @@ cython_debug/
 *.zip
 *.orig
 *.rej
+FarMenu.ini
