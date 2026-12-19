@@ -14,6 +14,7 @@ BASE_URL = sys.argv[0]
 HANDLE = int(sys.argv[1])
 PARAMS = dict(urllib.parse.parse_qsl(sys.argv[2][1:])) if len(sys.argv) > 2 else {}
 
+BASE = settings.server_url()
 PER_PAGE = settings.per_page()
 
 
@@ -155,6 +156,71 @@ def show_videos(mix_id=None):
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
 
 
+def get_video(video_id):
+    try:
+        return api.get_json("/video/%s" % video_id)
+    except api.ServerError as exc:
+        api.notify("Could not load video: %s" % exc)
+        return None
+
+
+def play_video(video_id, forced_route=None, *, resolve=True):
+    """Play via a resolver handle, or return a URL for a RunPlugin caller."""
+    video = get_video(video_id)
+    if not video:
+        api.notify("Could not load video %s" % video_id)
+        if resolve:
+            xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+        return
+
+    thumb = video.get("kodi_thumb") or ""
+    route = forced_route or playback.choose_route(video)
+
+    if route == "ask":
+        items = [
+            playback.LABELS[playback.ROUTE_STREAM],
+            playback.LABELS[playback.ROUTE_HLS],
+            playback.LABELS[playback.ROUTE_PLUGIN],
+        ]
+        routes = [playback.ROUTE_STREAM, playback.ROUTE_HLS, playback.ROUTE_PLUGIN]
+        if video.get("download_status") == "done":
+            items.insert(0, playback.LABELS[playback.ROUTE_LOCAL])
+            routes.insert(0, playback.ROUTE_LOCAL)
+        idx = xbmcgui.Dialog().select(
+            video.get("title") or video_id, items, preselect=0, useDetails=False
+        )
+        if idx < 0:
+            if resolve:
+                xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+            return
+        route = routes[idx]
+
+    order = playback.route_order(route)
+    if forced_route or not settings.get_bool("route_fallback"):
+        order = [route]
+
+    last_err = None
+    for r in order:
+        li = playback.playable_listitem(BASE, video, r, thumb=thumb)
+        if li is None:
+            last_err = "%s unavailable" % playback.LABELS.get(r, r)
+            continue
+        path = li.getPath()
+        log("playing %s via %s -> %s" % (video_id, r, path))
+        if resolve:
+            xbmcplugin.setResolvedUrl(HANDLE, True, li)
+            return
+        if r in (playback.ROUTE_STREAM, playback.ROUTE_HLS, playback.ROUTE_LOCAL):
+            # Re-enter the plugin resolver via PlayMedia(plugin://...) so Kodi
+            # applies the full ListItem (InfoTag, art, uniqueid, mime, ISA props).
+            return BASE_URL + "?" + urllib.parse.urlencode(
+                {"action": "play", "video_id": video_id, "route": r}
+            )
+        return path
+
+    api.notify("No usable playback route (%s)" % (last_err or "all failed"), time=6000)
+    if resolve:
+        xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
 
 def main():
     action = PARAMS.get("action", "main")
@@ -174,6 +240,11 @@ def main():
         finally:
             if HANDLE >= 0:
                 xbmcplugin.endOfDirectory(HANDLE, succeeded=False)
+    elif action in ("play", "ctx_play", "ctx_play_local"):
+        video_id = PARAMS.get("video_id", "")
+        route = playback.ROUTE_LOCAL if action == "ctx_play_local" else PARAMS.get("route")
+        if action == "play" and HANDLE >= 0 and PARAMS.get("invocation") != "directory":
+            play_video(video_id, route)
     else:
         show_main()
 
