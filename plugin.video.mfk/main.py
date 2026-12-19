@@ -22,6 +22,9 @@ def log(msg, level=xbmc.LOGINFO):
     xbmc.log("[ytrecdb] %s" % msg, level)
 
 
+# ───────────────────────── listing ─────────────────────────
+
+
 def add_dir(label, params, icon=None, is_folder=True):
     url = BASE_URL + "?" + urllib.parse.urlencode(params)
     li = xbmcgui.ListItem(label=label, offscreen=True)
@@ -29,10 +32,14 @@ def add_dir(label, params, icon=None, is_folder=True):
         li.setArt({"thumb": icon, "icon": icon})
     xbmcplugin.addDirectoryItem(HANDLE, url, li, isFolder=is_folder)
 
+
 def show_main():
     add_dir("[B]Recommendations[/B]", {"action": "list"}, icon="DefaultVideoPlaylists.png")
+    add_dir("Server status", {"action": "status"}, icon="DefaultIconInfo.png", is_folder=False)
     add_dir("Settings", {"action": "settings"}, icon="DefaultIconSettings.png", is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
+
+
 def _info_tag(v):
     return playback.info_tag(v)
 
@@ -156,6 +163,27 @@ def show_videos(mix_id=None):
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
 
 
+def do_status():
+    try:
+        h = api.get_json("/health")
+    except api.ServerError as exc:
+        api.notify("Server unreachable: %s" % exc, time=6000)
+        return
+    lf = h.get("last_fetch") or {}
+    lines = [
+        "Server: %s" % BASE,
+        "Videos stored: %s" % h.get("counts", {}).get("videos"),
+        "Downloaded: %s" % h.get("counts", {}).get("downloads"),
+        "Last fetch: %s" % ("ok" if lf.get("ok") else lf.get("error") or "never"),
+        "yt-dlp: %s | node: %s | ffmpeg: %s" % (
+            h.get("tools", {}).get("yt_dlp"),
+            h.get("tools", {}).get("node"),
+            h.get("tools", {}).get("ffmpeg"),
+        ),
+    ]
+    xbmcgui.Dialog().textviewer("Server status", "\n".join(lines))
+
+
 def get_video(video_id):
     try:
         return api.get_json("/video/%s" % video_id)
@@ -222,6 +250,10 @@ def play_video(video_id, forced_route=None, *, resolve=True):
     if resolve:
         xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
 
+
+# ───────────────────────── router ─────────────────────────
+
+
 def main():
     action = PARAMS.get("action", "main")
     if action == "main":
@@ -234,6 +266,8 @@ def main():
         try:
             if action == "refresh":
                 do_refresh()
+            elif action == "status":
+                do_status()
             else:
                 ADDON.openSettings()
                 xbmc.executebuiltin("Container.Refresh")
