@@ -1,0 +1,93 @@
+# Kodi Media Center language file
+# Addon Name: M.F.K.
+# Addon id: plugin.video.mfk
+msgid ""
+msgstr ""
+"Project-Id-Version: plugin.video.mfk\n"
+"MIME-Version: 1.0\n"
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: en_GB\n"
+"Plural-Forms: nplurals=2; plural=(n != 1);\n"
+
+# Settings: categories
+msgctxt "#32000"
+msgid "Server"
+msgstr ""
+
+msgctxt "#32001"
+msgid "Playback"
+msgstr ""
+
+msgctxt "#32002"
+msgid "Display"
+msgstr ""
+
+# Settings: server
+msgctxt "#32010"
+msgid "Server URL"
+msgstr ""
+
+msgctxt "#32011"
+msgid "Request timeout (seconds)"
+msgstr ""
+
+# Settings: playback
+msgctxt "#32012"
+msgid "Default play route"
+msgstr ""
+
+msgctxt "#32013"
+msgid "If a route fails, try the next one"
+msgstr ""
+
+msgctxt "#32014"
+msgid "InputStream used for HLS route"
+msgstr ""
+
+msgctxt "#32015"
+msgid "Play the downloaded copy when one exists"
+msgstr ""
+
+msgctxt "#32016"
+msgid "YouTube plugin add-on id"
+msgstr ""
+
+msgctxt "#32017"
+msgid "Videos per page (0 = all)"
+msgstr ""
+
+# Settings: display
+msgctxt "#32018"
+msgid "Use glyphs instead of words for plot stats"
+msgstr ""
+
+# Option labels: default_route (order = stored value 0..4)
+msgctxt "#32020"
+msgid "Ask every time"
+msgstr ""
+
+msgctxt "#32021"
+msgid "1. plugin.video.youtube"
+msgstr ""
+
+msgctxt "#32022"
+msgid "2. Server stream"
+msgstr ""
+
+msgctxt "#32023"
+msgid "3. HLS (InputStream Adaptive)"
+msgstr ""
+
+msgctxt "#32024"
+msgid "Local download"
+msgstr ""
+
+# Option labels: inputstream_hls (order = stored value 0..1)
+msgctxt "#32030"
+msgid "inputstream.adaptive"
+msgstr ""
+
+msgctxt "#32031"
+msgid "none"
+msgstr ""
