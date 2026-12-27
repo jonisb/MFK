@@ -35,6 +35,7 @@ def add_dir(label, params, icon=None, is_folder=True):
 
 def show_main():
     add_dir("[B]Recommendations[/B]", {"action": "list"}, icon="DefaultVideoPlaylists.png")
+    add_dir("Refresh feed from server", {"action": "refresh"}, icon="DefaultIconRefresh.png", is_folder=False)
     add_dir("Server status", {"action": "status"}, icon="DefaultIconInfo.png", is_folder=False)
     add_dir("Settings", {"action": "settings"}, icon="DefaultIconSettings.png", is_folder=False)
     xbmcplugin.endOfDirectory(HANDLE)
@@ -161,6 +162,18 @@ def show_videos(mix_id=None):
         xbmcplugin.endOfDirectory(HANDLE)
     else:
         xbmcplugin.endOfDirectory(HANDLE, cacheToDisc=False)
+
+
+def do_refresh():
+    api.notify("Refreshing feed…")
+    try:
+        res = api.post_json("/refresh", {}, timeout=120)
+        api.notify("Fetched %s videos (%s new) via %s" %
+                   (res.get("found"), res.get("new"), res.get("source")))
+    except api.ServerError as exc:
+        api.notify("Refresh failed: %s" % exc, time=6000)
+        log("refresh failed: %s" % exc, xbmc.LOGERROR)
+    xbmc.executebuiltin("Container.Refresh")
 
 
 def do_status():
