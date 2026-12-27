@@ -419,14 +419,13 @@ def apply_metadata(li, video, thumb=None, title=None):
     return li
 
 
-def hls_listitem(base, video_id, title, thumb=None, video=None):
-    """Route 3: our own HLS playlist, played by InputStream Adaptive.
+def hls_listitem(base, video_id, title, thumb=None, video=None, manifest_url=None):
+    """Build an ISA item for prepared VOD or a verified muxed live manifest.
 
-    The server transcodes the prepared muxed file into TS segments, because
-    YouTube's own m3u8 variants are video-only and InputStream parses those as
-    "Type: live" then fails with "Cannot get the stream sample reader".
+    YouTube's VOD variants may be video-only, so VOD uses our prepared-file
+    playlist. A true live manifest is passed only after filtering both codecs.
     """
-    url = "%s/play/hls/%s.m3u8" % (base.rstrip("/"), video_id)
+    url = manifest_url or "%s/play/hls/%s.m3u8" % (base.rstrip("/"), video_id)
     li = xbmcgui.ListItem(label=title, path=url, offscreen=True)
     if video is not None:
         apply_metadata(li, video, thumb=thumb, title=title)
