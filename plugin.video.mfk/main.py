@@ -215,6 +215,39 @@ def play_video(video_id, forced_route=None, *, resolve=True):
         return
 
     thumb = video.get("kodi_thumb") or ""
+    status = video.get("live_status")
+    if status == "is_upcoming":
+        api.notify("Upcoming live stream is not yet available", time=6000)
+        if resolve:
+            xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+        return
+    if status == "is_live" and forced_route != playback.ROUTE_PLUGIN:
+        # A live stream cannot become a finished prepared MP4. Re-enter the
+        # resolver for context-menu invocations so the ISA ListItem survives.
+        if not resolve:
+            return BASE_URL + "?" + urllib.parse.urlencode(
+                {"action": "play", "video_id": video_id, "route": "live"}
+            )
+        try:
+            manifest = api.get_json("/play/live/%s.json" % video_id, timeout=60).get("manifest_url")
+            if not manifest:
+                raise api.ServerError("no live HLS manifest")
+            li = playback.hls_listitem(BASE, video_id, video.get("title") or video_id,
+                                       thumb, video=video, manifest_url=manifest)
+            api.notify("Live stream: using HLS")
+            log("playing %s via live HLS" % video_id)
+            xbmcplugin.setResolvedUrl(HANDLE, True, li)
+            return
+        except api.ServerError as exc:
+            log("live HLS unavailable for %s: %s" % (video_id, exc), xbmc.LOGERROR)
+            li = playback.playable_listitem(BASE, video, playback.ROUTE_PLUGIN, thumb=thumb)
+            if li is not None:
+                api.notify("Live HLS unavailable; using YouTube plugin", time=6000)
+                xbmcplugin.setResolvedUrl(HANDLE, True, li)
+                return
+            api.notify("Live stream unavailable: %s" % exc, time=6000)
+            xbmcplugin.setResolvedUrl(HANDLE, False, xbmcgui.ListItem())
+            return
     route = forced_route or playback.choose_route(video)
 
     if route == "ask":
@@ -242,6 +275,16 @@ def play_video(video_id, forced_route=None, *, resolve=True):
 
     last_err = None
     for r in order:
+        if r in (playback.ROUTE_STREAM, playback.ROUTE_HLS):
+            # The server muxes a cold video before answering /play/stream, and
+            # Kodi's curl gives up after network.timeout (~20s). Wait for the
+            # prepare here instead: the plugin resolver has no such deadline.
+            try:
+                api.post_json("/prepare/%s" % video_id, {}, timeout=320)
+            except api.ServerError as exc:
+                last_err = str(exc)
+                log("prepare failed for %s: %s" % (video_id, exc), xbmc.LOGERROR)
+                continue
         li = playback.playable_listitem(BASE, video, r, thumb=thumb)
         if li is None:
             last_err = "%s unavailable" % playback.LABELS.get(r, r)
